@@ -253,10 +253,16 @@ function validarArchivoAnalisisIA($rutaTmp, $nombre, $contenido = null) {
         }
     }
 
-    // Código de servidor disfrazado, en cualquier tipo permitido.
-    if (stripos($contenido, '<?php') !== false || stripos($contenido, '<?=') !== false
-        || stripos($contenido, '<%') !== false) {
-        return ['ok' => false, 'motivo' => 'El archivo contiene código de servidor (<?php / <?= / <%).'];
+    // Código de servidor disfrazado, solo en formatos de texto (csv/html).
+    // En archivos binarios (pdf/xls) esos bytes aparecen por azar dentro
+    // de streams comprimidos: los PDFs reales de reportes contienen "<%"
+    // (120 veces en uno, 36 en otro) y hasta "<?=" como basura binaria.
+    // El pdf y el xls tienen su propia revisión de <?php en su rama.
+    if ($ext === 'csv' || $ext === 'html') {
+        if (stripos($contenido, '<?php') !== false || stripos($contenido, '<?=') !== false
+            || stripos($contenido, '<%') !== false) {
+            return ['ok' => false, 'motivo' => 'El archivo contiene código de servidor (<?php / <?= / <%).'];
+        }
     }
 
     if ($ext === 'csv') {
@@ -287,26 +293,33 @@ function validarArchivoAnalisisIA($rutaTmp, $nombre, $contenido = null) {
         if (strpos($inicio, '%PDF-') !== 0) {
             return ['ok' => false, 'motivo' => 'El archivo .pdf no tiene el formato esperado (no empieza por %PDF-).'];
         }
-        // Acciones y contenido activo de PDF: se rechazan por nombre.
+        // Acciones y contenido activo de PDF: se rechazan solo cuando
+        // aparecen como claves reales de diccionario PDF, es decir, la
+        // clave seguida de un delimitador válido de PDF (espacio, salto
+        // de línea, <, (, [ , / o fin de contenido). Un stripos() sin
+        // límite rechazaba PDFs normales: "/AA" aparece en nombres de
+        // fuente ("/AAAAAA+StandardFont") y "/JS" puede aparecer como
+        // basura binaria dentro de un stream comprimido.
         // Limitación: el contenido de un PDF puede ir comprimido, así que
         // esta revisión no garantiza detectar JS oculto en streams
         // comprimidos; la defensa principal es no ejecutar el archivo.
-        $peligrosPdf = [
-            ['/JavaScript', '/JavaScript'],
-            ['/JS', '/JS'],
-            ['/Launch', '/Launch'],
-            ['/EmbeddedFile', '/EmbeddedFile'],
-            ['/Filespec', '/Filespec'],
-            ['/OpenAction', '/OpenAction'],
-            ['/AA', '/AA'],
-            ['/XFA', '/XFA'],
-            ['<?php', '<?php'],
-            ['<script', '<script'],
-        ];
-        foreach ($peligrosPdf as $p) {
-            if (stripos($contenido, $p[0]) !== false) {
-                return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (' . $p[1] . ').'];
-            }
+        if (preg_match('/\/(JavaScript|Launch|EmbeddedFile|Filespec|OpenAction|XFA)(?=[\s<(\[\/]|$)/i', $contenido, $m)) {
+            return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (/' . $m[1] . ').'];
+        }
+        // /JS y /AA solo cuentan en forma de diccionario: "/JS (" o
+        // "/JS <" (acción JavaScript) y "/AA <<" (acciones adicionales).
+        // Así "/AAAAAA+StandardFont" y un "/Js" binario no coinciden.
+        if (preg_match('/\/JS\s*(?:\(|<|\[)/i', $contenido)) {
+            return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (/JS).'];
+        }
+        if (preg_match('/\/AA\s*<</i', $contenido)) {
+            return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (/AA).'];
+        }
+        if (stripos($contenido, '<?php') !== false) {
+            return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (<?php).'];
+        }
+        if (stripos($contenido, '<script') !== false) {
+            return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (<script).'];
         }
         return ['ok' => true, 'motivo' => ''];
     }

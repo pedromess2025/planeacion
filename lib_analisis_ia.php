@@ -14,13 +14,20 @@
 // messbook.com.mx, cdn.jsdelivr.net o cdnjs.cloudflare.com. Un <meta>
 // http-equiv (p. ej. refresh) o un <link> a otro dominio se rechazan.
 //
-// Extensiones permitidas exactas: xls, csv, html (minúsculas). NO xlsx.
+// Extensiones permitidas exactas: xls, csv, html, pdf (minúsculas). NO xlsx.
 // Tamaño máximo: 50 MB (lo verifica el endpoint y también esta lib).
+// PDF: se exige que empiece por %PDF- y se rechazan /JavaScript, /JS,
+// /Launch, /EmbeddedFile, /Filespec, /OpenAction, /AA y /XFA. Ojo: el
+// contenido de un PDF puede ir comprimido, así que esta revisión no
+// garantiza detectar JS oculto en streams comprimidos; la defensa
+// principal sigue siendo que el archivo solo se sirve como
+// descarga/consulta y nunca se ejecuta, y el .htaccess de Analisis BI
+// apaga PHP.
 // No hay historial ni sufijos: si el nombre sanitizado ya existe en el
 // destino, el endpoint lo sobrescribe (el historial vive en otro repo).
 
 const ANALISIS_IA_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
-const ANALISIS_IA_EXT_PERMITIDAS = ['xls', 'csv', 'html'];
+const ANALISIS_IA_EXT_PERMITIDAS = ['xls', 'csv', 'html', 'pdf'];
 // Extensiones que nunca se permiten, en ninguna parte del nombre.
 const ANALISIS_IA_EXT_PELIGROSAS = [
     'php', 'php3', 'php4', 'php5', 'php7', 'phps', 'phtml', 'phar',
@@ -214,7 +221,7 @@ function validarArchivoAnalisisIA($rutaTmp, $nombre, $contenido = null) {
 
     $partes = explode('.', $nombre);
     if (count($partes) < 2) {
-        return ['ok' => false, 'motivo' => 'El archivo no tiene extensión. Solo se permiten .xls, .csv y .html.'];
+        return ['ok' => false, 'motivo' => 'El archivo no tiene extensión. Solo se permiten .xls, .csv, .html y .pdf.'];
     }
     $ext = strtolower(end($partes));
     // Doble extensión / extensión peligrosa en cualquier parte del nombre:
@@ -225,7 +232,7 @@ function validarArchivoAnalisisIA($rutaTmp, $nombre, $contenido = null) {
         }
     }
     if (!in_array($ext, ANALISIS_IA_EXT_PERMITIDAS, true)) {
-        return ['ok' => false, 'motivo' => 'Solo se permiten archivos .xls, .csv y .html (recibí ".' . $ext . '").'];
+        return ['ok' => false, 'motivo' => 'Solo se permiten archivos .xls, .csv, .html y .pdf (recibí ".' . $ext . '").'];
     }
 
     if ($contenido === null) {
@@ -267,6 +274,39 @@ function validarArchivoAnalisisIA($rutaTmp, $nombre, $contenido = null) {
         }
         if (stripos(substr($contenido, 0, 8192), '<?php') !== false) {
             return ['ok' => false, 'motivo' => 'El archivo .xls contiene código de servidor (<?php).'];
+        }
+        return ['ok' => true, 'motivo' => ''];
+    }
+
+    if ($ext === 'pdf') {
+        // Un PDF real empieza por %PDF- (puede llevar BOM o líneas en
+        // blanco antes en algunos generadores; aquí se exige al inicio,
+        // tras quitar espacios/BOM, porque es lo que generan los PDF
+        // normales de reportes).
+        $inicio = ltrim($contenido, "\xEF\xBB\xBF \t\r\n");
+        if (strpos($inicio, '%PDF-') !== 0) {
+            return ['ok' => false, 'motivo' => 'El archivo .pdf no tiene el formato esperado (no empieza por %PDF-).'];
+        }
+        // Acciones y contenido activo de PDF: se rechazan por nombre.
+        // Limitación: el contenido de un PDF puede ir comprimido, así que
+        // esta revisión no garantiza detectar JS oculto en streams
+        // comprimidos; la defensa principal es no ejecutar el archivo.
+        $peligrosPdf = [
+            ['/JavaScript', '/JavaScript'],
+            ['/JS', '/JS'],
+            ['/Launch', '/Launch'],
+            ['/EmbeddedFile', '/EmbeddedFile'],
+            ['/Filespec', '/Filespec'],
+            ['/OpenAction', '/OpenAction'],
+            ['/AA', '/AA'],
+            ['/XFA', '/XFA'],
+            ['<?php', '<?php'],
+            ['<script', '<script'],
+        ];
+        foreach ($peligrosPdf as $p) {
+            if (stripos($contenido, $p[0]) !== false) {
+                return ['ok' => false, 'motivo' => 'El PDF contiene contenido no permitido (' . $p[1] . ').'];
+            }
         }
         return ['ok' => true, 'motivo' => ''];
     }

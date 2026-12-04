@@ -149,7 +149,7 @@
                                 <div class="col-xl-6">
                             <!-- ============ ANÁLISIS DE SERVICIOS IA ============ -->
                             <!-- Se guarda en ../Analisis BI/ (carpeta hermana del repo) con el
-                                 nombre del archivo subido. Solo .xls, .csv y .html (50 MB).
+                                 nombre del archivo subido. Solo .xls, .csv, .html y .pdf (50 MB).
                                  Se permiten los scripts internos del reporte (filtros y
                                  gráficas); el HTML con código peligroso se RECHAZA, no se guarda.
                                  Sin historial: si el nombre ya existe, se reemplaza. -->
@@ -158,12 +158,12 @@
                                     <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-robot"></i> Análisis de servicios IA</h6>
                                 </div>
                                 <div class="card-body">
-                                    <p class="text-muted mb-2">Se guarda en la carpeta Analisis BI, fuera del repo. Solo .xls, .csv y .html (50 MB). Se permiten los scripts internos del reporte; el código peligroso se rechaza.</p>
+                                    <p class="text-muted mb-2">Se guarda en la carpeta Analisis BI, fuera del repo. Solo .xls, .csv, .html y .pdf (50 MB). Se permiten los scripts internos del reporte; el código peligroso se rechaza.</p>
                                     <form id="form-analisis-ia" enctype="multipart/form-data">
                                         <div class="row align-items-end">
                                             <div class="col-12 mb-2">
                                                 <label class="form-label font-weight-bold text-primary">Archivo para análisis</label>
-                                                <input class="form-control" type="file" id="archivo_analisis_ia" name="archivo_analisis_ia" accept=".xls,.csv,.html" required>
+                                                <input class="form-control" type="file" id="archivo_analisis_ia" name="archivo_analisis_ia" accept=".xls,.csv,.html,.pdf" required>
                                             </div>
                                             <div class="col-12 mb-2">
                                                 <button type="submit" id="btn-analisis-ia" class="btn btn-primary w-100">
@@ -300,7 +300,7 @@
         });
 
         // ============ ANÁLISIS DE SERVICIOS IA ============
-        // Sube un solo archivo (.xls/.csv/.html) a procesar_analisis_ia.php,
+        // Sube un solo archivo (.xls/.csv/.html/.pdf) a procesar_analisis_ia.php,
         // que lo guarda en ../Analisis BI/ con su nombre. Los scripts internos
         // del reporte sí pasan; si el HTML trae código peligroso el endpoint
         // lo rechaza y no guarda nada.
